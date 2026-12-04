@@ -590,7 +590,7 @@ model RelatorioAnualConfig {
   diretoria               String   @default("")
   coordenacao             String   @default("Coordenação de Gestão do Patrimônio Público")
   coordenador             String   @default("")
-  gerencia                String   @default("Gerência de Patrimônio e Controle")
+  gerencia                String   @default("Gerência de Bens Imóveis")
   gerente                 String   @default("")
   competenciasCoordenacao String   @default("") @db.Text
   competenciasGerencia    String   @default("") @db.Text
