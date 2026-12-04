@@ -75,4 +75,11 @@ describe('máquina de estados — Atividade', () => {
     const intersecao = AÇÕES_DO_RESPONSAVEL.filter(a => AÇÕES_DO_SOLICITANTE.includes(a))
     expect(intersecao).toEqual([])
   })
+
+  it('atividade cancelada só pode ser reaberta (REABERTA); a demanda cancelada continua final', () => {
+    expect(transicaoValida(TRANSICOES_ATIVIDADE, 'CANCELADA', 'REABERTA')).toBe(true)
+    expect(transicaoValida(TRANSICOES_ATIVIDADE, 'CANCELADA', 'EM_ANDAMENTO')).toBe(false)
+    expect(transicaoValida(TRANSICOES_ATIVIDADE, 'CANCELADA', 'CONCLUIDA')).toBe(false)
+    expect(transicaoValida(TRANSICOES_DEMANDA, 'CANCELADA', 'EM_ANDAMENTO')).toBe(false)
+  })
 })

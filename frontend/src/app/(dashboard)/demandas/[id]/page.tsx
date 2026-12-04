@@ -571,6 +571,10 @@ export default function DemandaDetailPage({ params }: { params: { id: string } }
   const isMembroEquipe = (a: Atividade) => !!a.equipe && !!equipes.find(e => e.id === a.equipe!.id)?.membros.some(m => m.user.id === user?.id)
   const isResponsavel = (a: Atividade) => isResponsavelUsuario(a) || isMembroEquipe(a)
   const isSolicitante = (a: Atividade) => a.solicitante.id === user?.id
+  // O Master pode agir em qualquer atividade, de qualquer usuário (override administrativo — o
+  // servidor já permitia; aqui a tela passa a oferecer os botões).
+  const podeAgirComoResponsavel = (a: Atividade) => isMaster || isResponsavel(a)
+  const podeAprovarOuDevolver = (a: Atividade) => isMaster || isSolicitante(a)
   const podeGerenciarChecklist = (a: Atividade) => isMaster || isResponsavel(a) || isSolicitante(a)
   // Checklist, observações e documentos só ficam liberados depois que a atividade foi
   // iniciada ao menos uma vez (dataInicio preenchida) — antes disso, tudo fica bloqueado.
@@ -1010,10 +1014,10 @@ export default function DemandaDetailPage({ params }: { params: { id: string } }
               </div>
             )}
 
-            {atividadeModal.status === 'ATRIBUIDA' && isResponsavel(atividadeModal) && abaAtividadeModal === 'detalhes' && (
+            {atividadeModal.status === 'ATRIBUIDA' && podeAgirComoResponsavel(atividadeModal) && abaAtividadeModal === 'detalhes' && (
               <div className="px-5 pt-4">
                 <button onClick={() => statusAtividade.mutate({ atividadeId: atividadeModal.id, status: 'EM_ANDAMENTO' })} className="btn-primary w-full justify-center">
-                  Iniciar atividade
+                  {isResponsavel(atividadeModal) ? 'Iniciar atividade' : 'Aceitar e iniciar atividade (Master)'}
                 </button>
               </div>
             )}
@@ -1405,12 +1409,12 @@ export default function DemandaDetailPage({ params }: { params: { id: string } }
 
             {abaAtividadeModal === 'detalhes' && (
             <div className="p-5 border-t border-gray-100 space-y-2">
-              {atividadeModal.status === 'AGUARDANDO_INFORMACAO' && isResponsavel(atividadeModal) && (
+              {atividadeModal.status === 'AGUARDANDO_INFORMACAO' && podeAgirComoResponsavel(atividadeModal) && (
                 <button onClick={() => statusAtividade.mutate({ atividadeId: atividadeModal.id, status: 'EM_ANDAMENTO' })} className="btn-primary w-full justify-center">
                   Retomar atividade
                 </button>
               )}
-              {['DEVOLVIDA', 'REABERTA'].includes(atividadeModal.status) && isResponsavel(atividadeModal) && !showFinalizar && (
+              {['DEVOLVIDA', 'REABERTA'].includes(atividadeModal.status) && podeAgirComoResponsavel(atividadeModal) && !showFinalizar && (
                 <div className="flex gap-2">
                   <button onClick={() => statusAtividade.mutate({ atividadeId: atividadeModal.id, status: 'EM_ANDAMENTO' })} className="btn-secondary text-xs">
                     {atividadeModal.status === 'DEVOLVIDA' ? 'Retomar sem finalizar' : 'Retomar atividade'}
@@ -1420,7 +1424,7 @@ export default function DemandaDetailPage({ params }: { params: { id: string } }
                   </button>
                 </div>
               )}
-              {atividadeModal.status === 'EM_ANDAMENTO' && isResponsavel(atividadeModal) && !showFinalizar && (
+              {atividadeModal.status === 'EM_ANDAMENTO' && podeAgirComoResponsavel(atividadeModal) && !showFinalizar && (
                 <div className="flex gap-2">
                   <button onClick={() => statusAtividade.mutate({ atividadeId: atividadeModal.id, status: 'AGUARDANDO_INFORMACAO' })} className="btn-secondary text-xs">
                     Aguardar informação
@@ -1440,7 +1444,7 @@ export default function DemandaDetailPage({ params }: { params: { id: string } }
                   <X className="w-3.5 h-3.5" /> Encerrar atividade
                 </button>
               )}
-              {atividadeModal.status === 'CONCLUIDA' && isSolicitante(atividadeModal) && !showDevolver && (
+              {atividadeModal.status === 'CONCLUIDA' && podeAprovarOuDevolver(atividadeModal) && !showDevolver && (
                 <div className="flex gap-2">
                   <button onClick={() => setShowDevolver(true)} className="btn-secondary flex-1 justify-center">Devolver para correção</button>
                   <button onClick={() => statusAtividade.mutate({ atividadeId: atividadeModal.id, status: 'APROVADA' })} className="btn-primary flex-1 justify-center">
@@ -1477,6 +1481,18 @@ export default function DemandaDetailPage({ params }: { params: { id: string } }
                   {isSolicitante(atividadeModal) && (
                     <button onClick={() => setShowReabrir(true)} className="btn-secondary w-full justify-center text-xs">
                       <RotateCcw className="w-3.5 h-3.5" /> Reabrir
+                    </button>
+                  )}
+                </div>
+              )}
+              {atividadeModal.status === 'CANCELADA' && !showReabrir && (
+                <div className="space-y-2">
+                  <p className="text-center text-sm text-red-600 font-medium flex items-center justify-center gap-1.5">
+                    <X className="w-4 h-4" /> Atividade cancelada
+                  </p>
+                  {podeAprovarOuDevolver(atividadeModal) && (
+                    <button onClick={() => setShowReabrir(true)} className="btn-secondary w-full justify-center text-xs">
+                      <RotateCcw className="w-3.5 h-3.5" /> Reabrir atividade
                     </button>
                   )}
                 </div>

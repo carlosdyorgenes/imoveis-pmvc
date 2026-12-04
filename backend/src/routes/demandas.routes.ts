@@ -1370,7 +1370,7 @@ demandasRouter.put('/atividades/:id/status', async (req: AuthRequest, res) => {
   const { status, motivo, observacoes, linkDocumento, informacoesFinalizacao } = req.body
   const atividade = await prisma.atividade.findUnique({
     where: { id: req.params.id },
-    include: { demanda: { select: { id: true, assunto: true, gepNumero: true, gepAno: true } }, documentos: true },
+    include: { demanda: { select: { id: true, assunto: true, gepNumero: true, gepAno: true, status: true } }, documentos: true },
   })
   if (!atividade) throw new AppError('Atividade não encontrada', 404)
 
@@ -1411,6 +1411,11 @@ demandasRouter.put('/atividades/:id/status', async (req: AuthRequest, res) => {
     }
   }
 
+  // Atividade de uma demanda cancelada não volta: a demanda cancelada é um estado final.
+  if (atividade.status === 'CANCELADA' && status === 'REABERTA' && atividade.demanda.status === 'CANCELADA') {
+    throw new AppError('A demanda está cancelada — não é possível reabrir suas atividades')
+  }
+
   // Devolução exige motivo
   if (status === 'DEVOLVIDA' && !motivo?.trim()) {
     throw new AppError('Informe o motivo da devolução')
@@ -1436,13 +1441,16 @@ demandasRouter.put('/atividades/:id/status', async (req: AuthRequest, res) => {
   })
 
   const gep = `${atividade.demanda.gepNumero}/${atividade.demanda.gepAno}`
+  // Master agindo no lugar do responsável (override administrativo) fica explícito no histórico.
+  const pelo = isMaster && !isResponsavel && ['EM_ANDAMENTO', 'AGUARDANDO_INFORMACAO', 'CONCLUIDA'].includes(status)
+    ? ` (registrado pelo Master ${req.user!.name})` : ''
   const acaoDesc: Record<string, string> = {
-    EM_ANDAMENTO: `Atividade "${atividade.titulo}" iniciada`,
-    AGUARDANDO_INFORMACAO: `Atividade "${atividade.titulo}" aguardando informação${motivo ? `: ${motivo}` : ''}`,
-    CONCLUIDA: `Atividade "${atividade.titulo}" concluída e devolvida ao solicitante`,
+    EM_ANDAMENTO: `Atividade "${atividade.titulo}" iniciada${pelo}`,
+    AGUARDANDO_INFORMACAO: `Atividade "${atividade.titulo}" aguardando informação${motivo ? `: ${motivo}` : ''}${pelo}`,
+    CONCLUIDA: `Atividade "${atividade.titulo}" concluída e devolvida ao solicitante${pelo}`,
     APROVADA: `Atividade "${atividade.titulo}" aprovada pelo solicitante`,
     DEVOLVIDA: `Atividade "${atividade.titulo}" devolvida para correção: ${motivo}`,
-    REABERTA: `Atividade "${atividade.titulo}" reaberta: ${motivo}`,
+    REABERTA: `Atividade "${atividade.titulo}" reaberta${atividade.status === 'CANCELADA' ? ' após o cancelamento' : ''}: ${motivo}`,
     CANCELADA: `Atividade "${atividade.titulo}" cancelada${motivo ? `: ${motivo}` : ''}`,
   }
 

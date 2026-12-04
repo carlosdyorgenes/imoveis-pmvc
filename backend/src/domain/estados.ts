@@ -25,7 +25,9 @@ export const TRANSICOES_ATIVIDADE: Record<string, string[]> = {
   DEVOLVIDA: ['EM_ANDAMENTO', 'CONCLUIDA', 'CANCELADA'],
   APROVADA: ['REABERTA'],
   REABERTA: ['EM_ANDAMENTO', 'CONCLUIDA', 'CANCELADA'],
-  CANCELADA: [],
+  // Atividade cancelada pode ser reaberta (volta como REABERTA, com justificativa), desde que a
+  // demanda não esteja cancelada — essa checagem fica na rota.
+  CANCELADA: ['REABERTA'],
 }
 
 export function transicaoValida(tabela: Record<string, string[]>, statusAtual: string, statusNovo: string): boolean {
