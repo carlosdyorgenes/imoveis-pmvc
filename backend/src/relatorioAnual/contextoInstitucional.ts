@@ -99,4 +99,4 @@ export const CONTEXTO_INSTITUCIONAL = `CONTEXTO INSTITUCIONAL (fontes oficiais �
 
 [${FONTE_PPA}]
 ${PROGRAMAS_PPA.map(p => `- Programa ${p.codigo} – ${p.nome} (${p.tema}): ${p.resumo}`).join('\n')}
-- Observação: o Manual indica o programa 6.5 do PPA como âncora do eixo de infraestrutura; no PPA 2026–2029 o programa de planejamento e gestão de alto desempenho consta como 6.7.`
+- Os programas acima são citados como referência de alinhamento; não afirme que o PPA vincula formalmente o eixo de infraestrutura a algum deles.`
