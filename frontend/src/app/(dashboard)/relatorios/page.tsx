@@ -5,6 +5,7 @@ import { api } from '@/lib/api'
 import { BarChart3, FileText, FileSpreadsheet, Download, Users, Timer, Sparkles } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useAuth } from '@/hooks/useAuth'
+import { RelatorioAnualCard } from '@/components/RelatorioAnualCard'
 
 function formatarMinutos(min: number | null) {
   if (min === null) return '—'
@@ -243,6 +244,7 @@ export default function RelatoriosPage() {
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <RelatorioAnualCard />
         {reports.map(report => (
           <div key={report.title} className="card">
             <div className="flex items-start gap-3 mb-4">

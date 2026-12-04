@@ -25,27 +25,27 @@ relatoriosRouter.use(authenticate)
 relatoriosRouter.use(requireMaster)
 
 const LOGO_PATH = path.join(__dirname, '..', 'assets', 'timbrado_logo.png')
-const LOGO_BUFFER = fs.existsSync(LOGO_PATH) ? fs.readFileSync(LOGO_PATH) : null
+export const LOGO_BUFFER = fs.existsSync(LOGO_PATH) ? fs.readFileSync(LOGO_PATH) : null
 // Proporção real do arquivo (1956x1019) — usada para calcular a altura do logo a partir da
 // largura desejada, em todos os formatos (PDF, Excel, Word).
-const LOGO_PROPORCAO = 1019 / 1956
+export const LOGO_PROPORCAO = 1019 / 1956
 
 // Linhas da estrutura organizacional que aparecem sob o logo no timbrado oficial.
-const ORGAO_LINHA_1 = 'SECRETARIA MUNICIPAL DE PLANEJAMENTO E GESTÃO'
-const ORGAO_LINHA_2 = 'COORDENAÇÃO DE GESTÃO DO PATRIMÔNIO PÚBLICO'
+export const ORGAO_LINHA_1 = 'SECRETARIA MUNICIPAL DE PLANEJAMENTO E GESTÃO'
+export const ORGAO_LINHA_2 = 'COORDENAÇÃO DE GESTÃO DO PATRIMÔNIO PÚBLICO'
 
 // Dados de rodapé do timbrado oficial — mesmos em todos os relatórios.
-const RODAPE_ENDERECO = 'Rua João Pessoa, 253 – Centro – CEP 45000-610 – Vitória da Conquista – BA'
-const RODAPE_CONTATO = 'gerpat.semgi@pmvc.ba.gov.br  ·  www.pmvc.ba.gov.br  ·  (77) 3229-3338'
+export const RODAPE_ENDERECO = 'Rua João Pessoa, 253 – Centro – CEP 45000-610 – Vitória da Conquista – BA'
+export const RODAPE_CONTATO = 'gerpat.semgi@pmvc.ba.gov.br  ·  www.pmvc.ba.gov.br  ·  (77) 3229-3338'
 
 // timeZone explícito: o servidor roda em UTC (Fly.io), então sem isso os horários dos
 // relatórios saíam adiantados em relação a Brasília/DF.
 // Data (AAAA-MM-DD) no horário de Brasília — define o "dia" do período do Relatório Geral.
-function dataBrasilia(d: Date): string {
+export function dataBrasilia(d: Date): string {
   return new Date(d).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
 }
 
-function formatDate(d: Date) {
+export function formatDate(d: Date) {
   return new Date(d).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' })
 }
 
@@ -981,7 +981,7 @@ async function gerarDestaquesPeriodo(
 // Remove tags HTML do texto rico (Tiptap) das observações, deixando só texto simples pra
 // entrada da IA — mesma lógica usada no resumo estruturado do frontend, espelhada aqui porque
 // o relatório geral roda inteiramente no backend (processa todas as demandas de uma vez).
-function htmlParaTexto(html: string): string {
+export function htmlParaTexto(html: string): string {
   return html
     .replace(/<\/(p|div|li|h[1-6])>/gi, '\n')
     .replace(/<br\s*\/?>/gi, '\n')
@@ -999,7 +999,7 @@ function htmlParaTexto(html: string): string {
     .trim()
 }
 
-type DemandaParaRelatorioGeral = {
+export type DemandaParaRelatorioGeral = {
   gepNumero: string
   gepAno: string
   assunto: string
@@ -1025,7 +1025,7 @@ type DemandaParaRelatorioGeral = {
 // Monta o texto de entrada enviado à IA para UMA demanda — reúne tudo que o prompt pede
 // (descrição, cada atividade com checklist, observações e pendência externa) pra IA analisar
 // de uma vez e devolver o texto de situação atual daquela demanda.
-function montarTextoDemandaParaRelatorioGeral(d: DemandaParaRelatorioGeral): string {
+export function montarTextoDemandaParaRelatorioGeral(d: DemandaParaRelatorioGeral): string {
   const linhas: string[] = []
   linhas.push(`Demanda GEP ${d.gepNumero}/${d.gepAno}`)
   linhas.push(`Assunto: ${d.assunto}`)
@@ -1064,7 +1064,7 @@ function montarTextoDemandaParaRelatorioGeral(d: DemandaParaRelatorioGeral): str
 // Roda até `limite` chamadas de IA em paralelo por vez — evita disparar dezenas de requisições
 // simultâneas (custo/rate-limit) e ainda assim não fica inteiramente sequencial quando há
 // muitas demandas.
-async function mapComConcorrencia<T, R>(itens: T[], limite: number, fn: (item: T, indice: number) => Promise<R>): Promise<R[]> {
+export async function mapComConcorrencia<T, R>(itens: T[], limite: number, fn: (item: T, indice: number) => Promise<R>): Promise<R[]> {
   const resultados: R[] = new Array(itens.length)
   let proximo = 0
   async function worker() {

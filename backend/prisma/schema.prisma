@@ -583,3 +583,35 @@ model BackupExecucao {
 
   @@map("backup_execucoes")
 }
+
+// Dados de identificação do Relatório Anual (C.I. 135/2026 - SEPLAG): linha única.
+model RelatorioAnualConfig {
+  id                      String   @id @default("unico")
+  diretoria               String   @default("")
+  coordenacao             String   @default("Coordenação de Gestão do Patrimônio Público")
+  coordenador             String   @default("")
+  gerencia                String   @default("Gerência de Patrimônio e Controle")
+  gerente                 String   @default("")
+  competenciasCoordenacao String   @default("") @db.Text
+  competenciasGerencia    String   @default("") @db.Text
+  vinculacaoPpa           String   @default("") @db.Text
+  updatedAt               DateTime @updatedAt
+
+  @@map("relatorio_anual_config")
+}
+
+// Conteúdo já redigido pela IA para o Relatório Anual (uma linha por ação e por texto
+// narrativo), reaproveitado enquanto a assinatura da entrada não mudar.
+// chave: "ACAO:<demandaId>" ou "TEXTO:<nome>"
+model RelatorioAnualItem {
+  id           String   @id @default(uuid())
+  ano          Int
+  chave        String
+  assinatura   String
+  conteudo     String   @db.Text
+  provedor     String
+  atualizadoEm DateTime @updatedAt
+
+  @@unique([ano, chave])
+  @@map("relatorio_anual_item")
+}
