@@ -4,7 +4,8 @@ import {
 } from 'docx'
 import { ajustarImagem, variacaoPercentual } from '../domain/relatorioAnual'
 import { LOGO_BUFFER, LOGO_PROPORCAO, ORGAO_LINHA_1, ORGAO_LINHA_2, RODAPE_CONTATO, RODAPE_ENDERECO } from '../routes/relatorios.routes'
-import { CAMPOS_ACAO, SEM_REGISTRO, TipoAcao } from './conteudo'
+import { CAMPOS_ACAO, CHAVE_PROGRAMAS_PPA, SEM_REGISTRO, TipoAcao } from './conteudo'
+import { FONTE_MANUAL, FONTE_PPA, METAS_EIXO_2, PROGRAMAS_PPA, PROJETOS_GERENCIA_BENS_IMOVEIS, programasDosCodigos } from './contextoInstitucional'
 import type { AcaoWord, DadosWord } from './job'
 
 const AZUL = '1E3A8A'
@@ -96,6 +97,13 @@ function blocoFotografico(a: AcaoWord): Paragraph[] {
   return saida
 }
 
+// Programas do PPA a que a ação se vincula (a IA só escolhe códigos do catálogo; o nome vem do catálogo).
+function vinculacaoPpa(a: AcaoWord): Paragraph[] {
+  const programas = programasDosCodigos(a.campos[CHAVE_PROGRAMAS_PPA])
+  if (programas.length === 0) return []
+  return rotulado('Vinculação ao PPA 2026–2029', programas.map(p => `Programa ${p.codigo} – ${p.nome}.`).join(' '))
+}
+
 function blocosAcoes(tipo: TipoAcao, prefixo: string, acoes: AcaoWord[], ano: number): Paragraph[] {
   if (acoes.length === 0) {
     return [new Paragraph({ spacing: { after: 120 }, children: [run(tipo === 'CONCLUIDA' ? `Não há ações concluídas registradas no sistema para o exercício de ${ano}.` : `Não há ações em andamento registradas no sistema para o exercício de ${ano}.`, { italics: true, color: CINZA })] })]
@@ -103,6 +111,7 @@ function blocosAcoes(tipo: TipoAcao, prefixo: string, acoes: AcaoWord[], ano: nu
   return acoes.flatMap((a, i) => [
     ...tituloAcao(`${prefixo}.${i + 1}`, a),
     ...CAMPOS_ACAO[tipo].flatMap(c => rotulado(c.rotulo, a.campos[c.chave] ?? SEM_REGISTRO)),
+    ...vinculacaoPpa(a),
     ...blocoFotografico(a),
     fonte(`Fonte: ${FONTE_SISTEMA} (processo GEP ${a.gepNumero}/${a.gepAno}). Período de referência: exercício de ${ano}.`),
   ])
@@ -199,6 +208,73 @@ function graficoEquipes(d: DadosWord): Paragraph[] {
   }))
 }
 
+function celulaPendente(texto: string, largura: number): TableCell {
+  return new TableCell({
+    width: { size: largura, type: WidthType.PERCENTAGE },
+    margins: { top: 50, bottom: 50, left: 100, right: 100 },
+    children: [new Paragraph({ children: [pendente(texto)] })],
+  })
+}
+
+// Alinhamento ao planejamento institucional: metas previstas no Manual × resultados do exercício
+// (a preencher, pois o sistema não registra esses indicadores) e ações do ano por programa do PPA.
+function alinhamentoPlanejamento(d: DadosWord): (Paragraph | Table)[] {
+  const { ano } = d
+  const saida: (Paragraph | Table)[] = [
+    new Paragraph({ heading: HeadingLevel.HEADING_3, keepNext: true, spacing: { before: 280, after: 80 }, children: [new TextRun({ text: 'Alinhamento ao planejamento institucional', bold: true, size: 22, color: AZUL, font: 'Calibri' })] }),
+    ...paragrafos(`No ${FONTE_MANUAL}, o Eixo 2 – Infraestrutura Adequada tem como responsável a Coordenação de Gestão do Patrimônio e como objetivo garantir ambiente físico funcional, seguro e bem ocupado. Resultados-chave previstos: ${METAS_EIXO_2.map(m => m.replace(/\.$/, '')).join('; ')}. Entregável mínimo previsto para 2027: diagnóstico físico das unidades.`),
+    ...paragrafos('A Gerência de Bens Imóveis integra o objetivo estratégico “Layoutização” (perspectiva Processos e Controles), voltado a ambientes otimizados, ergonômicos, eficientes e alinhados aos fluxos de processos, com os projetos e metas previstos no Quadro 3.'),
+    new Paragraph({ keepNext: true, spacing: { before: 160, after: 80 }, children: [run(`Quadro 3 — Metas previstas no Planejamento Estratégico e resultados alcançados em ${ano}`, { bold: true, size: 20 })] }),
+    new Table({
+      width: { size: 100, type: WidthType.PERCENTAGE },
+      borders: bordasTabela,
+      rows: [
+        new TableRow({ tableHeader: true, children: [
+          celula('Projeto estratégico', { largura: 36, negrito: true, fundo: AZUL, cor: 'FFFFFF' }),
+          celula('Meta prevista', { largura: 36, negrito: true, fundo: AZUL, cor: 'FFFFFF' }),
+          celula(`Resultado alcançado em ${ano}`, { largura: 28, negrito: true, fundo: AZUL, cor: 'FFFFFF' }),
+        ] }),
+        ...PROJETOS_GERENCIA_BENS_IMOVEIS.map((p, i) => new TableRow({ children: [
+          celula(p.nome, { largura: 36, fundo: i % 2 ? 'F9FAFB' : undefined }),
+          celula(p.meta, { largura: 36, fundo: i % 2 ? 'F9FAFB' : undefined }),
+          celulaPendente('informar o resultado alcançado', 28),
+        ] })),
+      ],
+    }),
+    fonte(`Fonte: ${FONTE_MANUAL} (Eixo 2, p. 10; projetos de Layoutização, pp. 62–67). Metas previstas; os resultados do exercício não são registrados no sistema e devem ser informados pela Gerência.`),
+  ]
+
+  const todas = [...d.concluidas, ...d.emAndamento]
+  const porPrograma = PROGRAMAS_PPA
+    .map(p => ({ p, acoes: todas.filter(a => programasDosCodigos(a.campos[CHAVE_PROGRAMAS_PPA]).some(x => x.codigo === p.codigo)) }))
+    .filter(x => x.acoes.length > 0)
+    .sort((a, b) => b.acoes.length - a.acoes.length)
+
+  saida.push(new Paragraph({ keepNext: true, spacing: { before: 200, after: 80 }, children: [run(`Quadro 4 — Ações do exercício de ${ano} e programas do PPA 2026–2029 a que se vinculam`, { bold: true, size: 20 })] }))
+  if (porPrograma.length === 0) {
+    saida.push(new Paragraph({ children: [run('Nenhuma ação do exercício foi vinculada a programa do PPA.', { italics: true, color: CINZA })] }))
+  } else {
+    saida.push(new Table({
+      width: { size: 100, type: WidthType.PERCENTAGE },
+      borders: bordasTabela,
+      rows: [
+        new TableRow({ tableHeader: true, children: [
+          celula('Programa do PPA 2026–2029', { largura: 38, negrito: true, fundo: AZUL, cor: 'FFFFFF' }),
+          celula('Ações', { largura: 10, negrito: true, fundo: AZUL, cor: 'FFFFFF', alinhar: AlignmentType.CENTER }),
+          celula('Processos (GEP)', { largura: 52, negrito: true, fundo: AZUL, cor: 'FFFFFF' }),
+        ] }),
+        ...porPrograma.map(({ p, acoes }, i) => new TableRow({ children: [
+          celula(`${p.codigo} – ${p.nome}`, { largura: 38, fundo: i % 2 ? 'F9FAFB' : undefined }),
+          celula(String(acoes.length), { largura: 10, negrito: true, alinhar: AlignmentType.CENTER, fundo: i % 2 ? 'F9FAFB' : undefined }),
+          celula(acoes.map(a => `${a.gepNumero}/${a.gepAno}`).join('; '), { largura: 52, fundo: i % 2 ? 'F9FAFB' : undefined }),
+        ] })),
+      ],
+    }))
+  }
+  saida.push(fonte(`Fonte: ${FONTE_PPA}; vinculação indicada para cada ação pelo seu objeto (uma ação pode se vincular a mais de um programa).`))
+  return saida
+}
+
 function rotuloValor(rotulo: string, valor: string, vazio: string): Paragraph {
   return new Paragraph({ spacing: { after: 60 }, children: [run(`${rotulo}: `, { bold: true }), valor ? run(valor) : pendente(vazio)] })
 }
@@ -220,7 +296,7 @@ export async function montarWordAnual(d: DadosWord, emitidoPor: string, emitidoE
     new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 360, after: 60 }, children: [new TextRun({ text: config.coordenacao.toUpperCase(), bold: true, size: 34, color: AZUL, font: 'Calibri' })] }),
     new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 60 }, children: [new TextRun({ text: `Relatório Executivo das Ações e Resultados — Exercício ${ano}`, bold: true, size: 26, color: TEXTO, font: 'Calibri' })] }),
     new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 240 }, children: [new TextRun({ text: config.gerencia.toUpperCase(), bold: true, size: 24, color: CINZA, font: 'Calibri' })] }),
-    rotuloValor('DIRETORIA', config.diretoria, 'informar a Diretoria à qual a Coordenação está subordinada'),
+    rotuloValor('DIRETORIA', config.diretoria, 'informar a Diretoria — o Manual Executivo vincula o eixo de Infraestrutura à Diretoria Executiva de Gestão de Pessoas; confirmar'),
     rotuloValor('COORDENAÇÃO', config.coordenacao, 'informar a Coordenação'),
     rotuloValor('Coordenador(a)', config.coordenador, 'informar o nome completo do(a) Coordenador(a)'),
   ]
@@ -247,6 +323,8 @@ export async function montarWordAnual(d: DadosWord, emitidoPor: string, emitidoE
     new Paragraph({ keepNext: true, spacing: { before: 200, after: 80 }, children: [run(`Gráfico 2 — Atividades concluídas por equipe, ${ano}`, { bold: true, size: 20 })] }),
     ...graficoEquipes(d),
     fonte(`Fonte: ${FONTE_SISTEMA}. Período de referência: ${periodo}.`),
+
+    ...alinhamentoPlanejamento(d),
 
     tituloItem('3. Ações Concluídas'),
     new Paragraph({ spacing: { after: 100 }, children: [run(`Ações, projetos, iniciativas e atividades concluídas durante o exercício de ${ano}. Cada ação corresponde a um processo (GEP) tratado pela Gerência.`, { color: CINZA, size: 20 })] }),

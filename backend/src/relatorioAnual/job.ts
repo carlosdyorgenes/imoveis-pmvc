@@ -9,6 +9,7 @@ import {
   DemandaBase, IndicadoresAno, calcularIndicadoresAno, classificarAcoes, dimensoesImagem, intervaloDoAno,
 } from '../domain/relatorioAnual'
 import { montarTextoDemandaParaRelatorioGeral, mapComConcorrencia } from '../routes/relatorios.routes'
+import { CONTEXTO_INSTITUCIONAL } from './contextoInstitucional'
 import {
   ChaveNarrativa, PROMPT_ACAO, PROMPT_NARRATIVA, TipoAcao, assinaturaDe, gerarConteudoAcao, gerarNarrativa,
 } from './conteudo'
@@ -122,6 +123,8 @@ function entradaNarrativa(chave: ChaveNarrativa, c: ContextoNarrativas): string 
     `INDICADORES DE ${c.ano}:`, linhasIndicadores(c.atual),
     '',
     `INDICADORES DE ${c.ano - 1} (exercício anterior):`, linhasIndicadores(c.anterior),
+    '',
+    CONTEXTO_INSTITUCIONAL,
   ].join('\n')
 
   switch (chave) {

@@ -1,6 +1,7 @@
 import crypto from 'crypto'
 import { gerarTextoIA } from '../utils/ia'
 import { lerCamposJson } from '../domain/relatorioAnual'
+import { CATALOGO_PPA_PARA_PROMPT } from './contextoInstitucional'
 
 export type TipoAcao = 'CONCLUIDA' | 'ANDAMENTO'
 
@@ -32,6 +33,13 @@ const REGRAS_GERAIS = `REGRAS GERAIS
 * Só apresente dados quantitativos (número de matrículas, lotes, áreas em metros quadrados, documentos, etc.) quando eles constarem das informações recebidas.
 * Distinga as atividades executadas, as entregas realizadas e os benefícios produzidos.`
 
+export const CHAVE_PROGRAMAS_PPA = 'programas_ppa'
+
+const VINCULACAO_PPA = `* "programas_ppa": os códigos dos programas do PPA 2026–2029, do catálogo abaixo, aos quais a ação se vincula CLARAMENTE pelo seu objeto (por exemplo "5.6, 6.1"). Escolha apenas programas cuja descrição corresponda ao que a ação efetivamente tratou; se nenhum corresponder, use a string vazia "".
+
+CATÁLOGO DE PROGRAMAS DO PPA 2026–2029
+${CATALOGO_PPA_PARA_PROMPT}`
+
 const ENTRADA_ACAO = `A entrada descreve UMA demanda (a "ação"): suas atividades, checklist, observações, pendências externas e, quando existirem, a seção "INFORMAÇÕES COMPLEMENTARES" (fatos registrados diretamente pela gerência) e a seção "DOCUMENTOS ANEXADOS" (conteúdo já lido dos arquivos). Incorpore o que for relevante dessas fontes, de forma consolidada, sem copiar literalmente e sem repetir a mesma informação.`
 
 export const PROMPT_ACAO: Record<TipoAcao, (ano: number) => string> = {
@@ -44,7 +52,8 @@ Responda com um objeto JSON com exatamente estas chaves (todas strings):
 * "atividades_desenvolvidas": descrição das atividades desenvolvidas (até 5 frases, em texto corrido);
 * "resultados": resultados quantitativos e qualitativos alcançados, com números apenas se constarem das informações (1 a 3 frases);
 * "abrangencia": abrangência e público beneficiado, indicando o imóvel, a área, o órgão ou a unidade administrativa envolvida e quem é beneficiado, somente se decorrer das informações (1 a 2 frases);
-* "beneficios": contribuições e benefícios gerados, limitados ao benefício institucional que decorre diretamente das providências registradas, sem números inventados (1 a 2 frases).
+* "beneficios": contribuições e benefícios gerados, limitados ao benefício institucional que decorre diretamente das providências registradas, sem números inventados (1 a 2 frases);
+${VINCULACAO_PPA}
 
 Quando uma chave não puder ser preenchida com base nas informações recebidas, use exatamente o texto: ${SEM_REGISTRO}
 
@@ -62,7 +71,8 @@ Responda com um objeto JSON com exatamente estas chaves (todas strings):
 * "estagio_atual": estágio atual de execução, deixando claro como a ação se encontra neste momento (1 a 3 frases);
 * "resultados_parciais": resultados parciais alcançados, com números apenas se constarem das informações (1 a 2 frases);
 * "etapas_pendentes": etapas pendentes e, se houver "Prazo cadastrado" na entrada, a previsão de conclusão; sem prazo cadastrado, não invente previsão (1 a 3 frases);
-* "beneficios_esperados": resultados e benefícios esperados, limitados ao que decorre diretamente da finalidade da ação, sem números inventados (1 a 2 frases).
+* "beneficios_esperados": resultados e benefícios esperados, limitados ao que decorre diretamente da finalidade da ação, sem números inventados (1 a 2 frases);
+${VINCULACAO_PPA}
 
 Quando uma chave não puder ser preenchida com base nas informações recebidas, use exatamente o texto: ${SEM_REGISTRO}
 
@@ -73,6 +83,8 @@ FORMATO: retorne SOMENTE o JSON válido, sem Markdown e sem texto antes ou depoi
 
 export type ChaveNarrativa = 'apresentacao_gerencia' | 'panorama' | 'consideracoes_gerencia' | 'apresentacao_coordenacao' | 'consideracoes_coordenacao'
 
+const USO_CONTEXTO = `Quando a entrada trouxer o "CONTEXTO INSTITUCIONAL", use-o para situar a Gerência e a Coordenação no planejamento da Secretaria (propósito, missão, eixo e objetivo estratégico, programas do PPA), citando a fonte pelo nome (Manual de Execução do Planejamento Estratégico da SEPLAG 2025–2028; Plano Plurianual 2026–2029). As metas e os projetos estratégicos são previstos: não os apresente como executados nem como resultados do exercício; os resultados do exercício vêm somente dos indicadores e das ações recebidos.`
+
 const FORMATO_TEXTO = `FORMATO: retorne SOMENTE o texto final, em parágrafos separados por uma linha em branco, sem título, sem listas, sem Markdown, sem introdução e sem explicações.`
 
 export const PROMPT_NARRATIVA: Record<ChaveNarrativa, (ano: number) => string> = {
@@ -80,11 +92,15 @@ export const PROMPT_NARRATIVA: Record<ChaveNarrativa, (ano: number) => string> =
 
 Use o texto de competências informado na entrada. Se ele vier vazio, descreva a atuação somente a partir dos tipos de demanda tratados pela Gerência (sem citar leis, decretos ou atribuições formais). Escreva 2 parágrafos.
 
+${USO_CONTEXTO}
+
 ${REGRAS_GERAIS}
 
 ${FORMATO_TEXTO}`,
 
   panorama: ano => `Redija a análise sintética e analítica do PANORAMA GERAL DOS RESULTADOS EM ${ano}: volume de demandas abertas e concluídas, atividades realizadas, tempo médio de conclusão, equipes envolvidas e a evolução em relação ao exercício anterior (comparar somente quando houver dados do exercício anterior diferentes de zero, informando a variação). Se a entrada trouxer um texto de vinculação ao PPA, inclua uma frase com essa vinculação. Escreva 1 a 2 parágrafos, usando apenas os números recebidos.
+
+${USO_CONTEXTO}
 
 ${REGRAS_GERAIS}
 
@@ -92,17 +108,23 @@ ${FORMATO_TEXTO}`,
 
   consideracoes_gerencia: ano => `Redija as CONSIDERAÇÕES FINAIS da Gerência para o exercício de ${ano}: avaliação geral da atuação, principais avanços, aprendizados, desafios enfrentados, oportunidades de melhoria e perspectivas de atuação para o exercício de ${ano + 1}. Os desafios devem decorrer somente dos dados recebidos (pendências externas, demandas aguardando terceiros, prazos vencidos, ações ainda em andamento). Escreva 3 parágrafos.
 
+${USO_CONTEXTO}
+
 ${REGRAS_GERAIS}
 
 ${FORMATO_TEXTO}`,
 
   apresentacao_coordenacao: ano => `Redija a APRESENTAÇÃO GERAL DA COORDENAÇÃO para o Relatório Executivo das Ações e Resultados do exercício de ${ano}: contextualização da atuação da Coordenação, suas competências, áreas de responsabilidade e síntese dos principais resultados alcançados pelo conjunto de suas Gerências no exercício. Use o texto de competências informado; se vier vazio, descreva a atuação apenas a partir do trabalho evidenciado nos dados. Escreva 2 parágrafos.
 
+${USO_CONTEXTO}
+
 ${REGRAS_GERAIS}
 
 ${FORMATO_TEXTO}`,
 
   consideracoes_coordenacao: ano => `Redija as CONSIDERAÇÕES FINAIS GERAIS DA COORDENAÇÃO para o exercício de ${ano}: análise integrada dos resultados alcançados, destacando as principais entregas, a contribuição das Gerências para os objetivos institucionais, os avanços promovidos, os desafios identificados e as perspectivas para o exercício de ${ano + 1}. Escreva 2 a 3 parágrafos.
+
+${USO_CONTEXTO}
 
 ${REGRAS_GERAIS}
 
@@ -116,7 +138,7 @@ export interface ConteudoAcao { campos: Record<string, string>; provedor: string
 
 // Pede o JSON da ação à IA; tenta de novo uma vez se a resposta não vier em JSON utilizável.
 export async function gerarConteudoAcao(tipo: TipoAcao, ano: number, entrada: string): Promise<ConteudoAcao> {
-  const chaves = CAMPOS_ACAO[tipo].map(c => c.chave)
+  const chaves = [...CAMPOS_ACAO[tipo].map(c => c.chave), CHAVE_PROGRAMAS_PPA]
   const prompt = PROMPT_ACAO[tipo](ano)
   let ultimoTexto = ''
   let provedor = 'claude'
