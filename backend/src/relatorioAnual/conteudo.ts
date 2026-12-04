@@ -83,7 +83,9 @@ FORMATO: retorne SOMENTE o JSON válido, sem Markdown e sem texto antes ou depoi
 
 export type ChaveNarrativa = 'apresentacao_gerencia' | 'panorama' | 'consideracoes_gerencia' | 'apresentacao_coordenacao' | 'consideracoes_coordenacao'
 
-const USO_CONTEXTO = `Quando a entrada trouxer o "CONTEXTO INSTITUCIONAL", use-o para situar a Gerência e a Coordenação no planejamento da Secretaria (propósito, missão, eixo e objetivo estratégico, programas do PPA), citando a fonte pelo nome (Manual de Execução do Planejamento Estratégico da SEPLAG 2025–2028; Plano Plurianual 2026–2029). As metas e os projetos estratégicos são previstos: não os apresente como executados nem como resultados do exercício; os resultados do exercício vêm somente dos indicadores e das ações recebidos.`
+const USO_CONTEXTO = `Quando a entrada trouxer o "CONTEXTO INSTITUCIONAL", use-o para situar a Gerência e a Coordenação no planejamento da Secretaria (propósito, missão, eixo e objetivo estratégico, programas do PPA), citando a fonte pelo nome (Manual de Execução do Planejamento Estratégico da SEPLAG 2025–2028; Plano Plurianual 2026–2029). As metas e os projetos estratégicos são previstos: não os apresente como executados nem como resultados do exercício; os resultados do exercício vêm somente dos indicadores e das ações recebidos.
+
+Separe com clareza dois planos: (1) a agenda estratégica PREVISTA (eixo, objetivo, projetos, programas do PPA) e (2) o trabalho efetivamente REGISTRADO no exercício (indicadores e ações recebidos). Não relacione o trabalho registrado aos projetos de Layoutização (layout, ergonomia, 5S, arquivos, ambientes) nem afirme que esses projetos avançaram, a menos que as ações recebidas tratem expressamente desses temas. Não use termos, programas, projetos ou expressões técnicas que não constem da entrada.`
 
 const FORMATO_TEXTO = `FORMATO: retorne SOMENTE o texto final, em parágrafos separados por uma linha em branco, sem título, sem listas, sem Markdown, sem introdução e sem explicações.`
 
