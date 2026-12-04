@@ -396,16 +396,32 @@ export default function DemandaDetailPage({ params }: { params: { id: string } }
     onError: (e: any) => toast.error(errMsg(e, 'Erro ao anexar documento'))
   })
 
-  const uploadDocumento = useMutation({
-    mutationFn: ({ atividadeId, arquivo }: { atividadeId: string; arquivo: File }) => {
-      const fd = new FormData()
-      fd.append('arquivo', arquivo)
-      if (novoDocNome.trim()) fd.append('nome', novoDocNome.trim())
-      return api.post(`/api/demandas/atividades/${atividadeId}/documentos/upload`, fd)
-    },
-    onSuccess: () => { invalidar(); setNovoDocNome(''); toast.success('Arquivo enviado') },
-    onError: (e: any) => toast.error(errMsg(e, 'Erro ao enviar arquivo'))
-  })
+  // Envia um ou vários arquivos, um de cada vez (poupa o servidor e mantém a ordem das versões).
+  // Um arquivo que falha não impede os demais: no fim, avisa quais deram erro.
+  const [enviandoArquivos, setEnviandoArquivos] = useState<{ atual: number; total: number } | null>(null)
+  const enviarArquivos = async (atividadeId: string, arquivos: File[]) => {
+    if (arquivos.length === 0) return
+    let enviados = 0
+    const falhas: string[] = []
+    for (let i = 0; i < arquivos.length; i++) {
+      setEnviandoArquivos({ atual: i + 1, total: arquivos.length })
+      try {
+        const fd = new FormData()
+        fd.append('arquivo', arquivos[i])
+        // Nome personalizado só faz sentido para um único arquivo (vários com o mesmo nome virariam versões).
+        if (arquivos.length === 1 && novoDocNome.trim()) fd.append('nome', novoDocNome.trim())
+        await api.post(`/api/demandas/atividades/${atividadeId}/documentos/upload`, fd, { timeout: 5 * 60_000 })
+        enviados++
+      } catch (e: any) {
+        falhas.push(`${arquivos[i].name}: ${errMsg(e, 'erro ao enviar')}`)
+      }
+    }
+    setEnviandoArquivos(null)
+    setNovoDocNome('')
+    invalidar()
+    if (enviados > 0) toast.success(enviados === 1 ? 'Arquivo enviado' : `${enviados} arquivos enviados`)
+    falhas.forEach(f => toast.error(f, { duration: 8000 }))
+  }
 
   const baixarArquivo = async (docId: string, nome: string) => {
     try {
@@ -1194,20 +1210,26 @@ export default function DemandaDetailPage({ params }: { params: { id: string } }
                         </div>
                       </>
                     )}
-                    <label className="btn-primary text-xs w-full justify-center cursor-pointer">
-                      <Plus className="w-3.5 h-3.5" /> Enviar arquivo (PDF, DOC, XLS, imagem, DWG, ZIP, RAR...)
+                    <label className={`btn-primary text-xs w-full justify-center ${enviandoArquivos ? 'opacity-60 pointer-events-none' : 'cursor-pointer'}`}>
+                      <Plus className="w-3.5 h-3.5" /> Enviar arquivos (PDF, DOC, XLS, imagem, DWG, ZIP, RAR...) — selecione um ou vários
                       <input
                         type="file"
+                        multiple
                         className="hidden"
+                        disabled={!!enviandoArquivos}
                         accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.dwg,.zip,.rar"
                         onChange={e => {
-                          const arquivo = e.target.files?.[0]
-                          if (arquivo) uploadDocumento.mutate({ atividadeId: atividadeModal.id, arquivo })
+                          const arquivos = Array.from(e.target.files ?? [])
                           e.target.value = ''
+                          enviarArquivos(atividadeModal.id, arquivos)
                         }}
                       />
                     </label>
-                    {uploadDocumento.isPending && <p className="text-xs text-gray-400 text-center">Enviando...</p>}
+                    {enviandoArquivos && (
+                      <p className="text-xs text-gray-500 text-center">
+                        Enviando {enviandoArquivos.atual} de {enviandoArquivos.total}...
+                      </p>
+                    )}
                   </div>
                 )}
                 {atividadeModal.documentos.length === 0 ? (
