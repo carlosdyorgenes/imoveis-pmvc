@@ -219,7 +219,7 @@ export async function montarWordAnual(d: DadosWord, emitidoPor: string, emitidoE
   const capa: Paragraph[] = [
     new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 360, after: 60 }, children: [new TextRun({ text: config.coordenacao.toUpperCase(), bold: true, size: 34, color: AZUL, font: 'Calibri' })] }),
     new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 60 }, children: [new TextRun({ text: `Relatório Executivo das Ações e Resultados — Exercício ${ano}`, bold: true, size: 26, color: TEXTO, font: 'Calibri' })] }),
-    new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 240 }, children: [new TextRun({ text: `Gerência de referência: ${config.gerencia}`, size: 22, color: CINZA, font: 'Calibri' })] }),
+    new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 240 }, children: [new TextRun({ text: config.gerencia.toUpperCase(), bold: true, size: 24, color: CINZA, font: 'Calibri' })] }),
     rotuloValor('DIRETORIA', config.diretoria, 'informar a Diretoria à qual a Coordenação está subordinada'),
     rotuloValor('COORDENAÇÃO', config.coordenacao, 'informar a Coordenação'),
     rotuloValor('Coordenador(a)', config.coordenador, 'informar o nome completo do(a) Coordenador(a)'),
@@ -229,7 +229,7 @@ export async function montarWordAnual(d: DadosWord, emitidoPor: string, emitidoE
     tituloSecao('APRESENTAÇÃO GERAL DA COORDENAÇÃO'),
     ...paragrafos(d.narrativas.apresentacao_coordenacao),
 
-    tituloSecao(`GERÊNCIA – ${config.gerencia.toUpperCase()}`),
+    tituloSecao(config.gerencia.toUpperCase()),
     rotuloValor('Gerente', config.gerente, 'informar o nome completo do(a) Gerente'),
 
     tituloItem('1. Apresentação'),
