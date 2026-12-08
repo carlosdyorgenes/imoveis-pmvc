@@ -23,7 +23,7 @@ const UPLOADS_DIR = path.join(__dirname, '..', '..', 'uploads', 'documentos')
 const CACHE_REGISTROS_DIR = path.join(__dirname, '..', '..', 'uploads', 'relatorio_cache')
 const MAX_BYTES_IMAGEM = 8 * 1024 * 1024
 const CHAVE_REGISTRO_ID = 'registro_documento_id'
-const CHAVES_NARRATIVAS: ChaveNarrativa[] = ['apresentacao_gerencia', 'panorama', 'consideracoes_gerencia', 'consideracoes_coordenacao']
+const CHAVES_NARRATIVAS: ChaveNarrativa[] = ['apresentacao_gerencia', 'panorama', 'consideracoes_gerencia']
 
 async function carregarCandidatos(demandaId: string): Promise<CandidatoRegistro[]> {
   const docs = await prisma.documentoAtividade.findMany({

@@ -300,9 +300,6 @@ export async function montarWordAnual(d: DadosWord, emitidoPor: string, emitidoE
     tituloItem('5. Considerações Finais'),
     ...paragrafos(d.narrativas.consideracoes_gerencia),
 
-    tituloSecao('CONSIDERAÇÕES FINAIS GERAIS DA COORDENAÇÃO'),
-    ...paragrafos(d.narrativas.consideracoes_coordenacao),
-
     new Paragraph({ spacing: { before: 360 }, border: { top: { style: BorderStyle.SINGLE, size: 4, color: BORDA, space: 6 } }, children: [run(`Documento gerado pelo ${FONTE_SISTEMA} em ${emitidoEm}, por ${emitidoPor}. Texto elaborado a partir dos registros do sistema (atividades, anexos e linha do tempo); revisar e complementar antes do encaminhamento.`, { size: 17, color: CINZA, italics: true })] }),
   ]
 
