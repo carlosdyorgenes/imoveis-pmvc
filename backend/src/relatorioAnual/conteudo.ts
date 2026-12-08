@@ -40,6 +40,12 @@ const VINCULACAO_PPA = `* "programas_ppa": os códigos dos programas do PPA 2026
 CATÁLOGO DE PROGRAMAS DO PPA 2026–2029
 ${CATALOGO_PPA_PARA_PROMPT}`
 
+export const CHAVE_REGISTRO_DOC = 'registro_documento'
+export const CHAVE_REGISTRO_LEGENDA = 'registro_legenda'
+
+const REGISTRO_FOTOGRAFICO = `* "registro_documento": se a entrada trouxer "DOCUMENTOS DISPONÍVEIS PARA O REGISTRO FOTOGRÁFICO", o código (por exemplo "D2") do documento mais adequado para ilustrar esta ação no relatório. Prefira, nesta ordem: fotografias do imóvel, da área ou de vistorias; plantas, mapas, levantamentos e croquis; documentos que comprovem a entrega ou o resultado (matrícula, certidão, alvará, declaração, parecer conclusivo, ofício de resposta). Evite requerimentos, despachos de encaminhamento e documentos de conteúdo não lido. Sem documentos disponíveis, use "";
+* "registro_legenda": legenda explicativa do documento escolhido, em português correto, em 1 frase de até 25 palavras, descrevendo o que o documento mostra ou comprova em relação à ação, sem citar nome de arquivo, datas ou nomes de pessoas. Sem documento escolhido, use "";`
+
 const ENTRADA_ACAO = `A entrada descreve UMA demanda (a "ação"): suas atividades, checklist, observações, pendências externas e, quando existirem, a seção "INFORMAÇÕES COMPLEMENTARES" (fatos registrados diretamente pela gerência) e a seção "DOCUMENTOS ANEXADOS" (conteúdo já lido dos arquivos). Incorpore o que for relevante dessas fontes, de forma consolidada, sem copiar literalmente e sem repetir a mesma informação.`
 
 export const PROMPT_ACAO: Record<TipoAcao, (ano: number) => string> = {
@@ -53,6 +59,7 @@ Responda com um objeto JSON com exatamente estas chaves (todas strings):
 * "resultados": resultados quantitativos e qualitativos alcançados, com números apenas se constarem das informações (1 a 3 frases);
 * "abrangencia": abrangência e público beneficiado, indicando o imóvel, a área, o órgão ou a unidade administrativa envolvida e quem é beneficiado, somente se decorrer das informações (1 a 2 frases);
 * "beneficios": contribuições e benefícios gerados, limitados ao benefício institucional que decorre diretamente das providências registradas, sem números inventados (1 a 2 frases);
+${REGISTRO_FOTOGRAFICO}
 ${VINCULACAO_PPA}
 
 Quando uma chave não puder ser preenchida com base nas informações recebidas, use exatamente o texto: ${SEM_REGISTRO}
@@ -72,6 +79,7 @@ Responda com um objeto JSON com exatamente estas chaves (todas strings):
 * "resultados_parciais": resultados parciais alcançados, com números apenas se constarem das informações (1 a 2 frases);
 * "etapas_pendentes": etapas pendentes e, se houver "Prazo cadastrado" na entrada, a previsão de conclusão; sem prazo cadastrado, não invente previsão (1 a 3 frases);
 * "beneficios_esperados": resultados e benefícios esperados, limitados ao que decorre diretamente da finalidade da ação, sem números inventados (1 a 2 frases);
+${REGISTRO_FOTOGRAFICO}
 ${VINCULACAO_PPA}
 
 Quando uma chave não puder ser preenchida com base nas informações recebidas, use exatamente o texto: ${SEM_REGISTRO}
@@ -142,7 +150,7 @@ export interface ConteudoAcao { campos: Record<string, string>; provedor: string
 
 // Pede o JSON da ação à IA; tenta de novo uma vez se a resposta não vier em JSON utilizável.
 export async function gerarConteudoAcao(tipo: TipoAcao, ano: number, entrada: string): Promise<ConteudoAcao> {
-  const chaves = [...CAMPOS_ACAO[tipo].map(c => c.chave), CHAVE_PROGRAMAS_PPA]
+  const chaves = [...CAMPOS_ACAO[tipo].map(c => c.chave), CHAVE_PROGRAMAS_PPA, CHAVE_REGISTRO_DOC, CHAVE_REGISTRO_LEGENDA]
   const prompt = PROMPT_ACAO[tipo](ano)
   let ultimoTexto = ''
   let provedor = 'claude'

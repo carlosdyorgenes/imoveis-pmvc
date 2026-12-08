@@ -2,10 +2,10 @@ import {
   AlignmentType, BorderStyle, Document, Footer, HeadingLevel, ImageRun, Packer, Paragraph, ShadingType, Tab, Table, TableCell,
   TableRow, TextRun, WidthType,
 } from 'docx'
-import { ajustarImagem, variacaoPercentual } from '../domain/relatorioAnual'
+import { ajustarImagem } from '../domain/relatorioAnual'
 import { LOGO_BUFFER, LOGO_PROPORCAO, ORGAO_LINHA_1, ORGAO_LINHA_2, RODAPE_CONTATO, RODAPE_ENDERECO } from '../routes/relatorios.routes'
 import { CAMPOS_ACAO, CHAVE_PROGRAMAS_PPA, SEM_REGISTRO, TipoAcao } from './conteudo'
-import { FONTE_MANUAL, FONTE_PPA, METAS_EIXO_2, PROGRAMAS_PPA, PROJETOS_GERENCIA_BENS_IMOVEIS, programasDosCodigos } from './contextoInstitucional'
+import { FONTE_PPA, PROGRAMAS_PPA, programasDosCodigos } from './contextoInstitucional'
 import type { AcaoWord, DadosWord } from './job'
 
 const AZUL = '1E3A8A'
@@ -16,7 +16,7 @@ const FONTE_SISTEMA = 'Sistema de Controle de Imóveis PMVC'
 
 const PAGINA_LARGURA_PX = 480
 const IMAGEM_MAX_LARGURA = 420
-const IMAGEM_MAX_ALTURA = 300
+const IMAGEM_MAX_ALTURA = 380
 
 const run = (text: string, extra: Partial<ConstructorParameters<typeof TextRun>[0]> = {}) => new TextRun({ text, size: 22, color: TEXTO, font: 'Calibri', ...(extra as object) })
 
@@ -71,6 +71,10 @@ function fonte(texto: string): Paragraph {
   return new Paragraph({ spacing: { before: 40, after: 120 }, children: [run(texto, { size: 17, color: CINZA, italics: true })] })
 }
 
+// Numeração contínua das figuras no documento (zerada a cada geração; o documento é montado de
+// forma síncrona, então duas gerações simultâneas não se misturam).
+let contadorFiguras = 0
+
 function blocoFotografico(a: AcaoWord): Paragraph[] {
   const saida: Paragraph[] = [new Paragraph({ keepNext: true, spacing: { before: 80, after: 40 }, children: [run('Registros fotográficos', { bold: true, size: 21 })] })]
   if (a.imagens.length === 0) {
@@ -86,13 +90,13 @@ function blocoFotografico(a: AcaoWord): Paragraph[] {
     saida.push(new Paragraph({ spacing: { after: 100 }, alignment: AlignmentType.CENTER, children: [pendente('Legenda explicativa da imagem')] }))
     return saida
   }
-  a.imagens.forEach((img, i) => {
+  a.imagens.forEach(img => {
     const t = ajustarImagem(img.largura, img.altura, IMAGEM_MAX_LARGURA, IMAGEM_MAX_ALTURA)
     saida.push(new Paragraph({
       alignment: AlignmentType.CENTER, keepNext: true, spacing: { before: 60, after: 40 },
       children: [new ImageRun({ data: img.dados, type: img.tipo, transformation: { width: t.largura, height: t.altura } })],
     }))
-    saida.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 120 }, children: [run(`Figura ${i + 1} — ${img.legenda}`, { size: 18, color: CINZA, italics: true })] }))
+    saida.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 120 }, children: [run(`Figura ${++contadorFiguras} — ${img.legenda}`, { size: 18, color: CINZA, italics: true })] }))
   })
   return saida
 }
@@ -132,39 +136,30 @@ const bordasTabela = {
   insideHorizontal: { style: BorderStyle.SINGLE, size: 4, color: BORDA }, insideVertical: { style: BorderStyle.SINGLE, size: 4, color: BORDA },
 }
 
-function formatarVariacao(atual: number, anterior: number): string {
-  const v = variacaoPercentual(atual, anterior)
-  if (v === null) return anterior === 0 && atual === 0 ? '—' : 'sem base'
-  return `${v > 0 ? '+' : ''}${v.toLocaleString('pt-BR')}%`
-}
 
 function tabelaIndicadores(d: DadosWord): Table {
-  const { atual: a, anterior: b, ano } = d
+  const { atual: a, ano } = d
   const tempo = (v: number | null) => (v === null ? '—' : `${v.toLocaleString('pt-BR')} dias`)
-  const linhas: [string, string, string, string][] = [
-    ['Demandas abertas no ano', String(a.demandasAbertas), String(b.demandasAbertas), formatarVariacao(a.demandasAbertas, b.demandasAbertas)],
-    ['Demandas concluídas no ano', String(a.demandasConcluidas), String(b.demandasConcluidas), formatarVariacao(a.demandasConcluidas, b.demandasConcluidas)],
-    ['Demandas em andamento', String(a.demandasEmAndamento), String(b.demandasEmAndamento), formatarVariacao(a.demandasEmAndamento, b.demandasEmAndamento)],
-    ['Demandas canceladas (abertas no ano)', String(a.demandasCanceladas), String(b.demandasCanceladas), formatarVariacao(a.demandasCanceladas, b.demandasCanceladas)],
-    ['Atividades criadas', String(a.atividadesCriadas), String(b.atividadesCriadas), formatarVariacao(a.atividadesCriadas, b.atividadesCriadas)],
-    ['Atividades concluídas', String(a.atividadesConcluidas), String(b.atividadesConcluidas), formatarVariacao(a.atividadesConcluidas, b.atividadesConcluidas)],
-    ['Tempo médio de conclusão das demandas', tempo(a.tempoMedioConclusaoDias), tempo(b.tempoMedioConclusaoDias), '—'],
+  const linhas: [string, string][] = [
+    ['Demandas abertas no ano', String(a.demandasAbertas)],
+    ['Demandas concluídas no ano', String(a.demandasConcluidas)],
+    ['Demandas em andamento', String(a.demandasEmAndamento)],
+    ['Demandas canceladas (abertas no ano)', String(a.demandasCanceladas)],
+    ['Atividades criadas', String(a.atividadesCriadas)],
+    ['Atividades concluídas', String(a.atividadesConcluidas)],
+    ['Tempo médio de conclusão das demandas', tempo(a.tempoMedioConclusaoDias)],
   ]
   return new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },
     borders: bordasTabela,
     rows: [
       new TableRow({ tableHeader: true, children: [
-        celula('Indicador', { largura: 46, negrito: true, fundo: AZUL, cor: 'FFFFFF' }),
-        celula(String(ano), { largura: 18, negrito: true, fundo: AZUL, cor: 'FFFFFF', alinhar: AlignmentType.CENTER }),
-        celula(String(ano - 1), { largura: 18, negrito: true, fundo: AZUL, cor: 'FFFFFF', alinhar: AlignmentType.CENTER }),
-        celula('Variação', { largura: 18, negrito: true, fundo: AZUL, cor: 'FFFFFF', alinhar: AlignmentType.CENTER }),
+        celula('Indicador', { largura: 70, negrito: true, fundo: AZUL, cor: 'FFFFFF' }),
+        celula(`Ano base ${ano}`, { largura: 30, negrito: true, fundo: AZUL, cor: 'FFFFFF', alinhar: AlignmentType.CENTER }),
       ] }),
       ...linhas.map((l, i) => new TableRow({ children: [
-        celula(l[0], { largura: 46, fundo: i % 2 ? 'F9FAFB' : undefined }),
-        celula(l[1], { largura: 18, negrito: true, alinhar: AlignmentType.CENTER, fundo: i % 2 ? 'F9FAFB' : undefined }),
-        celula(l[2], { largura: 18, alinhar: AlignmentType.CENTER, fundo: i % 2 ? 'F9FAFB' : undefined }),
-        celula(l[3], { largura: 18, alinhar: AlignmentType.CENTER, fundo: i % 2 ? 'F9FAFB' : undefined }),
+        celula(l[0], { largura: 70, fundo: i % 2 ? 'F9FAFB' : undefined }),
+        celula(l[1], { largura: 30, negrito: true, alinhar: AlignmentType.CENTER, fundo: i % 2 ? 'F9FAFB' : undefined }),
       ] })),
     ],
   })
@@ -179,7 +174,9 @@ function barra(valor: number, maximo: number, cor: string): TextRun[] {
 // Gráfico de barras horizontais feito com blocos coloridos em tabela — funciona em qualquer
 // versão do Word e continua editável.
 function graficoMensal(d: DadosWord): Table {
-  const serie = d.atual.serieMensal
+  // Meses sem nenhuma demanda aberta nem concluída não aparecem no gráfico.
+  const comMovimento = d.atual.serieMensal.filter(s => s.abertas > 0 || s.concluidas > 0)
+  const serie = comMovimento.length > 0 ? comMovimento : [{ mes: 'Sem movimentação no exercício', abertas: 0, concluidas: 0 }]
   const maximo = Math.max(1, ...serie.flatMap(s => [s.abertas, s.concluidas]))
   const cab = (t: string) => celula(t, { largura: t === 'Mês' ? 20 : 40, negrito: true, fundo: AZUL, cor: 'FFFFFF' })
   const cel = (largura: number, filhos: TextRun[]) => new TableCell({ width: { size: largura, type: WidthType.PERCENTAGE }, margins: { top: 30, bottom: 30, left: 100, right: 100 }, children: [new Paragraph({ children: filhos })] })
@@ -208,49 +205,17 @@ function graficoEquipes(d: DadosWord): Paragraph[] {
   }))
 }
 
-function celulaPendente(texto: string, largura: number): TableCell {
-  return new TableCell({
-    width: { size: largura, type: WidthType.PERCENTAGE },
-    margins: { top: 50, bottom: 50, left: 100, right: 100 },
-    children: [new Paragraph({ children: [pendente(texto)] })],
-  })
-}
-
-// Alinhamento ao planejamento institucional: metas previstas no Manual × resultados do exercício
-// (a preencher, pois o sistema não registra esses indicadores) e ações do ano por programa do PPA.
-function alinhamentoPlanejamento(d: DadosWord): (Paragraph | Table)[] {
+// Ações do exercício agrupadas pelos programas do PPA a que se vinculam.
+function quadroProgramasPpa(d: DadosWord): (Paragraph | Table)[] {
   const { ano } = d
-  const saida: (Paragraph | Table)[] = [
-    new Paragraph({ heading: HeadingLevel.HEADING_3, keepNext: true, spacing: { before: 280, after: 80 }, children: [new TextRun({ text: 'Alinhamento ao planejamento institucional', bold: true, size: 22, color: AZUL, font: 'Calibri' })] }),
-    ...paragrafos(`No ${FONTE_MANUAL}, o Eixo 2 – Infraestrutura Adequada tem como responsável a Coordenação de Gestão do Patrimônio e como objetivo garantir ambiente físico funcional, seguro e bem ocupado. Resultados-chave previstos: ${METAS_EIXO_2.map(m => m.replace(/\.$/, '')).join('; ')}. Entregável mínimo previsto para 2027: diagnóstico físico das unidades.`),
-    ...paragrafos('A Gerência de Bens Imóveis integra o objetivo estratégico “Layoutização” (perspectiva Processos e Controles), voltado a ambientes otimizados, ergonômicos, eficientes e alinhados aos fluxos de processos, com os projetos e metas previstos no Quadro 3.'),
-    new Paragraph({ keepNext: true, spacing: { before: 160, after: 80 }, children: [run(`Quadro 3 — Metas previstas no Planejamento Estratégico e resultados alcançados em ${ano}`, { bold: true, size: 20 })] }),
-    new Table({
-      width: { size: 100, type: WidthType.PERCENTAGE },
-      borders: bordasTabela,
-      rows: [
-        new TableRow({ tableHeader: true, children: [
-          celula('Projeto estratégico', { largura: 36, negrito: true, fundo: AZUL, cor: 'FFFFFF' }),
-          celula('Meta prevista', { largura: 36, negrito: true, fundo: AZUL, cor: 'FFFFFF' }),
-          celula(`Resultado alcançado em ${ano}`, { largura: 28, negrito: true, fundo: AZUL, cor: 'FFFFFF' }),
-        ] }),
-        ...PROJETOS_GERENCIA_BENS_IMOVEIS.map((p, i) => new TableRow({ children: [
-          celula(p.nome, { largura: 36, fundo: i % 2 ? 'F9FAFB' : undefined }),
-          celula(p.meta, { largura: 36, fundo: i % 2 ? 'F9FAFB' : undefined }),
-          celulaPendente('informar o resultado alcançado', 28),
-        ] })),
-      ],
-    }),
-    fonte(`Fonte: ${FONTE_MANUAL} (Eixo 2, p. 10; projetos de Layoutização, pp. 62–67). Metas previstas; os resultados do exercício não são registrados no sistema e devem ser informados pela Gerência.`),
-  ]
-
+  const saida: (Paragraph | Table)[] = []
   const todas = [...d.concluidas, ...d.emAndamento]
   const porPrograma = PROGRAMAS_PPA
     .map(p => ({ p, acoes: todas.filter(a => programasDosCodigos(a.campos[CHAVE_PROGRAMAS_PPA]).some(x => x.codigo === p.codigo)) }))
     .filter(x => x.acoes.length > 0)
     .sort((a, b) => b.acoes.length - a.acoes.length)
 
-  saida.push(new Paragraph({ keepNext: true, spacing: { before: 200, after: 80 }, children: [run(`Quadro 4 — Ações do exercício de ${ano} e programas do PPA 2026–2029 a que se vinculam`, { bold: true, size: 20 })] }))
+  saida.push(new Paragraph({ keepNext: true, spacing: { before: 200, after: 80 }, children: [run(`Quadro 1 — Ações do exercício de ${ano} e programas do PPA 2026–2029 a que se vinculam`, { bold: true, size: 20 })] }))
   if (porPrograma.length === 0) {
     saida.push(new Paragraph({ children: [run('Nenhuma ação do exercício foi vinculada a programa do PPA.', { italics: true, color: CINZA })] }))
   } else {
@@ -280,6 +245,7 @@ function rotuloValor(rotulo: string, valor: string, vazio: string): Paragraph {
 }
 
 export async function montarWordAnual(d: DadosWord, emitidoPor: string, emitidoEm: string): Promise<Buffer> {
+  contadorFiguras = 0
   const { config, ano } = d
   const periodo = `01/01/${ano} a 31/12/${ano}`
 
@@ -302,9 +268,6 @@ export async function montarWordAnual(d: DadosWord, emitidoPor: string, emitidoE
   ]
 
   const corpo: (Paragraph | Table)[] = [
-    tituloSecao('APRESENTAÇÃO GERAL DA COORDENAÇÃO'),
-    ...paragrafos(d.narrativas.apresentacao_coordenacao),
-
     tituloSecao(config.gerencia.toUpperCase()),
     rotuloValor('Gerente', config.gerente, 'informar o nome completo do(a) Gerente'),
 
@@ -314,9 +277,9 @@ export async function montarWordAnual(d: DadosWord, emitidoPor: string, emitidoE
     tituloItem(`2. Panorama Geral dos Resultados em ${ano}`),
     ...paragrafos(d.narrativas.panorama),
     ...(config.vinculacaoPpa ? [new Paragraph({ spacing: { after: 120 }, children: [run('Vinculação ao PPA 2026–2029: ', { bold: true }), run(config.vinculacaoPpa)] })] : []),
-    new Paragraph({ keepNext: true, spacing: { before: 160, after: 80 }, children: [run(`Tabela 1 — Indicadores do exercício de ${ano}, com comparativo ao exercício anterior`, { bold: true, size: 20 })] }),
+    new Paragraph({ keepNext: true, spacing: { before: 160, after: 80 }, children: [run(`Tabela 1 — Indicadores do exercício de ${ano}`, { bold: true, size: 20 })] }),
     tabelaIndicadores(d),
-    fonte(`Fonte: ${FONTE_SISTEMA}. Período de referência: ${periodo}; comparativo: exercício de ${ano - 1}.`),
+    fonte(`Fonte: ${FONTE_SISTEMA}. Período de referência: ${periodo}.`),
     new Paragraph({ keepNext: true, spacing: { before: 200, after: 80 }, children: [run(`Gráfico 1 — Demandas abertas e concluídas por mês, ${ano}`, { bold: true, size: 20 })] }),
     graficoMensal(d),
     fonte(`Fonte: ${FONTE_SISTEMA}. Período de referência: ${periodo}.`),
@@ -324,7 +287,7 @@ export async function montarWordAnual(d: DadosWord, emitidoPor: string, emitidoE
     ...graficoEquipes(d),
     fonte(`Fonte: ${FONTE_SISTEMA}. Período de referência: ${periodo}.`),
 
-    ...alinhamentoPlanejamento(d),
+    ...quadroProgramasPpa(d),
 
     tituloItem('3. Ações Concluídas'),
     new Paragraph({ spacing: { after: 100 }, children: [run(`Ações, projetos, iniciativas e atividades concluídas durante o exercício de ${ano}. Cada ação corresponde a um processo (GEP) tratado pela Gerência.`, { color: CINZA, size: 20 })] }),

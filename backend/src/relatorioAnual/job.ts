@@ -1,9 +1,13 @@
 import fs from 'fs'
 import path from 'path'
+import { spawn } from 'child_process'
 import { prisma } from '../lib/prisma'
 import { AppError } from '../middleware/errorHandler'
 import { carregarAnexosParaPrompt } from '../utils/anexos'
-import { formatarSecaoAnexos } from '../domain/anexos'
+import { classificarArquivo, formatarSecaoAnexos } from '../domain/anexos'
+import {
+  CandidatoRegistro, escolhaPadrao, legendaPadrao, montarSecaoRegistros, normalizarLegenda, ordenarCandidatos, resolverCodigo,
+} from '../domain/registroFotografico'
 import { ACAO_INFORMACAO, formatarSecaoInformacoes } from '../domain/informacoes'
 import {
   DemandaBase, IndicadoresAno, calcularIndicadoresAno, classificarAcoes, dimensoesImagem, intervaloDoAno,
@@ -11,13 +15,53 @@ import {
 import { montarTextoDemandaParaRelatorioGeral, mapComConcorrencia } from '../routes/relatorios.routes'
 import { CONTEXTO_INSTITUCIONAL } from './contextoInstitucional'
 import {
-  ChaveNarrativa, PROMPT_ACAO, PROMPT_NARRATIVA, TipoAcao, assinaturaDe, gerarConteudoAcao, gerarNarrativa,
+  CHAVE_REGISTRO_DOC, CHAVE_REGISTRO_LEGENDA, ChaveNarrativa, PROMPT_ACAO, PROMPT_NARRATIVA, TipoAcao, assinaturaDe, gerarConteudoAcao, gerarNarrativa,
 } from './conteudo'
 
 const UPLOADS_DIR = path.join(__dirname, '..', '..', 'uploads', 'documentos')
-const MAX_IMAGENS_POR_ACAO = 4
+// Primeira página dos PDFs escolhidos como registro, convertida em JPEG uma única vez.
+const CACHE_REGISTROS_DIR = path.join(__dirname, '..', '..', 'uploads', 'relatorio_cache')
 const MAX_BYTES_IMAGEM = 8 * 1024 * 1024
-const CHAVES_NARRATIVAS: ChaveNarrativa[] = ['apresentacao_gerencia', 'panorama', 'consideracoes_gerencia', 'apresentacao_coordenacao', 'consideracoes_coordenacao']
+const CHAVE_REGISTRO_ID = 'registro_documento_id'
+const CHAVES_NARRATIVAS: ChaveNarrativa[] = ['apresentacao_gerencia', 'panorama', 'consideracoes_gerencia', 'consideracoes_coordenacao']
+
+async function carregarCandidatos(demandaId: string): Promise<CandidatoRegistro[]> {
+  const docs = await prisma.documentoAtividade.findMany({
+    where: { arquivoPath: { not: null }, atividade: { demandaId } },
+    select: {
+      id: true, nome: true, arquivoMime: true, arquivoPath: true, createdAt: true,
+      atividade: { select: { titulo: true, status: true } },
+      conteudo: { select: { status: true, resumo: true } },
+    },
+  })
+  const candidatos: CandidatoRegistro[] = []
+  for (const d of docs) {
+    if (d.atividade.status === 'CANCELADA' || d.conteudo?.status === 'DUPLICADO' || !d.arquivoPath) continue
+    const tipo = classificarArquivo(d.arquivoMime, d.arquivoPath)
+    if (tipo !== 'imagem' && tipo !== 'pdf') continue
+    candidatos.push({
+      documentoId: d.id, tipo: tipo === 'imagem' ? 'IMAGEM' : 'PDF', nome: d.nome, atividadeTitulo: d.atividade.titulo,
+      resumo: d.conteudo?.status === 'LIDO' && d.conteudo.resumo ? d.conteudo.resumo : null, criadoEm: d.createdAt,
+    })
+  }
+  return ordenarCandidatos(candidatos)
+}
+
+// Converte a 1ª página do PDF em JPEG (pdftoppm, do pacote poppler-utils) e guarda em cache.
+function primeiraPaginaDoPdf(caminhoPdf: string, documentoId: string): Promise<Buffer | null> {
+  const destino = path.join(CACHE_REGISTROS_DIR, `${documentoId}.jpg`)
+  if (fs.existsSync(destino)) return Promise.resolve(fs.readFileSync(destino))
+  fs.mkdirSync(CACHE_REGISTROS_DIR, { recursive: true })
+  return new Promise(resolve => {
+    const proc = spawn('pdftoppm', ['-jpeg', '-jpegopt', 'quality=82', '-r', '110', '-f', '1', '-l', '1', '-singlefile', caminhoPdf, path.join(CACHE_REGISTROS_DIR, documentoId)])
+    const limite = setTimeout(() => proc.kill('SIGKILL'), 30_000)
+    proc.on('error', () => { clearTimeout(limite); resolve(null) })
+    proc.on('close', codigo => {
+      clearTimeout(limite)
+      resolve(codigo === 0 && fs.existsSync(destino) ? fs.readFileSync(destino) : null)
+    })
+  })
+}
 
 export type ConfigAnual = {
   diretoria: string; coordenacao: string; coordenador: string; gerencia: string; gerente: string
@@ -201,16 +245,26 @@ async function executarPreparo(ano: number, estado: EstadoPreparo) {
 
   await mapComConcorrencia(acoes, 3, async ({ demanda, tipo }) => {
     try {
-      const entrada = await montarEntradaAcao(demanda)
+      const candidatos = await carregarCandidatos(demanda.id)
+      const secaoRegistros = montarSecaoRegistros(candidatos)
+      const entradaBase = await montarEntradaAcao(demanda)
+      const entrada = secaoRegistros.texto ? `${entradaBase}\n\n${secaoRegistros.texto}` : entradaBase
       const assinatura = assinaturaDe(PROMPT_ACAO[tipo](ano), entrada)
       const chave = `ACAO:${demanda.id}`
       const existente = await prisma.relatorioAnualItem.findUnique({ where: { ano_chave: { ano, chave } } })
       if (!existente || existente.assinatura !== assinatura) {
         const conteudo = await gerarConteudoAcao(tipo, ano, entrada)
+        const campos = { ...conteudo.campos }
+        // Documento escolhido pela IA; se o código vier inválido, a imagem (ou o PDF) mais recente.
+        const indicadoPelaIA = resolverCodigo(campos[CHAVE_REGISTRO_DOC], secaoRegistros.porCodigo)
+        const escolhido = candidatos.find(c => c.documentoId === indicadoPelaIA) ?? escolhaPadrao(candidatos)
+        campos[CHAVE_REGISTRO_ID] = escolhido?.documentoId ?? ''
+        campos[CHAVE_REGISTRO_LEGENDA] = !escolhido ? ''
+          : (indicadoPelaIA && normalizarLegenda(campos[CHAVE_REGISTRO_LEGENDA] ?? '')) || legendaPadrao(escolhido)
         await prisma.relatorioAnualItem.upsert({
           where: { ano_chave: { ano, chave } },
-          create: { ano, chave, assinatura, conteudo: JSON.stringify(conteudo.campos), provedor: conteudo.provedor },
-          update: { assinatura, conteudo: JSON.stringify(conteudo.campos), provedor: conteudo.provedor },
+          create: { ano, chave, assinatura, conteudo: JSON.stringify(campos), provedor: conteudo.provedor },
+          update: { assinatura, conteudo: JSON.stringify(campos), provedor: conteudo.provedor },
         })
       }
     } catch (e) {
@@ -274,26 +328,32 @@ export interface DadosWord {
   inicioAno: Date
 }
 
-async function imagensPorDemanda(ids: string[]): Promise<Map<string, ImagemAcao[]>> {
+// Monta o registro fotográfico de cada ação a partir do documento escolhido no preparo: imagem
+// lida direto do disco; PDF convertido na 1ª página. Documento ausente ou ilegível = sem imagem
+// (o Word mostra o quadro para inserir manualmente).
+async function registrosDasAcoes(camposPorDemanda: Map<string, Record<string, string>>): Promise<Map<string, ImagemAcao[]>> {
+  const ids = [...camposPorDemanda.values()].map(c => c[CHAVE_REGISTRO_ID]).filter(Boolean)
   const docs = ids.length === 0 ? [] : await prisma.documentoAtividade.findMany({
-    where: { arquivoPath: { not: null }, arquivoMime: { startsWith: 'image/' }, atividade: { demandaId: { in: ids } } },
-    select: { nome: true, arquivoPath: true, atividade: { select: { demandaId: true, titulo: true } } },
-    orderBy: { createdAt: 'asc' },
+    where: { id: { in: ids } },
+    select: { id: true, arquivoPath: true, arquivoMime: true },
   })
+  const porId = new Map(docs.map(d => [d.id, d]))
   const mapa = new Map<string, ImagemAcao[]>()
-  for (const d of docs) {
-    const lista = mapa.get(d.atividade.demandaId) ?? []
-    if (lista.length >= MAX_IMAGENS_POR_ACAO || !d.arquivoPath) continue
-    const caminho = path.join(UPLOADS_DIR, d.arquivoPath)
+  for (const [demandaId, campos] of camposPorDemanda) {
+    const doc = porId.get(campos[CHAVE_REGISTRO_ID])
+    if (!doc?.arquivoPath) continue
+    const caminho = path.join(UPLOADS_DIR, doc.arquivoPath)
     try {
-      if (!fs.existsSync(caminho) || fs.statSync(caminho).size > MAX_BYTES_IMAGEM) continue
-      const dados = fs.readFileSync(caminho)
-      const dim = dimensoesImagem(dados)
-      if (!dim) continue
-      lista.push({ dados, tipo: dim.tipo, largura: dim.largura, altura: dim.altura, legenda: `Registro anexado à atividade "${d.atividade.titulo}": ${d.nome}.` })
-      mapa.set(d.atividade.demandaId, lista)
+      if (!fs.existsSync(caminho)) continue
+      const tipo = classificarArquivo(doc.arquivoMime, doc.arquivoPath)
+      let dados: Buffer | null = null
+      if (tipo === 'imagem' && fs.statSync(caminho).size <= MAX_BYTES_IMAGEM) dados = fs.readFileSync(caminho)
+      if (tipo === 'pdf') dados = await primeiraPaginaDoPdf(caminho, doc.id)
+      const dim = dados ? dimensoesImagem(dados) : null
+      if (!dados || !dim) continue
+      mapa.set(demandaId, [{ dados, tipo: dim.tipo, largura: dim.largura, altura: dim.altura, legenda: campos[CHAVE_REGISTRO_LEGENDA] || 'Registro da ação.' }])
     } catch {
-      // Imagem ilegível é simplesmente ignorada.
+      // Documento ilegível: segue sem imagem.
     }
   }
   return mapa
@@ -307,20 +367,26 @@ export async function carregarDadosWord(ano: number): Promise<DadosWord> {
   const anterior = calcularIndicadoresAno(base, ano - 1)
 
   const todas = [...cls.concluidas, ...cls.emAndamento]
-  const [completas, itens, imagens] = await Promise.all([
+  const [completas, itens] = await Promise.all([
     todas.length > 0 ? carregarCompletas(todas.map(d => d.id)) : Promise.resolve([]),
     prisma.relatorioAnualItem.findMany({ where: { ano } }),
-    imagensPorDemanda(todas.map(d => d.id)),
   ])
   const porId = new Map(completas.map(d => [d.id, d]))
   const conteudoPorChave = new Map(itens.map(i => [i.chave, i.conteudo]))
 
+  const camposPorDemanda = new Map<string, Record<string, string>>()
+  for (const b of todas) {
+    const bruto = conteudoPorChave.get(`ACAO:${b.id}`)
+    if (bruto) camposPorDemanda.set(b.id, JSON.parse(bruto) as Record<string, string>)
+  }
+  const imagens = await registrosDasAcoes(camposPorDemanda)
+
   const faltando: string[] = []
   const montar = (lista: DemandaBase[]): AcaoWord[] => lista.flatMap(b => {
     const d = porId.get(b.id)
-    const bruto = conteudoPorChave.get(`ACAO:${b.id}`)
-    if (!d || !bruto) { faltando.push(b.id); return [] }
-    return [{ gepNumero: d.gepNumero, gepAno: d.gepAno, assunto: d.assunto, campos: JSON.parse(bruto) as Record<string, string>, imagens: imagens.get(b.id) ?? [] }]
+    const campos = camposPorDemanda.get(b.id)
+    if (!d || !campos) { faltando.push(b.id); return [] }
+    return [{ gepNumero: d.gepNumero, gepAno: d.gepAno, assunto: d.assunto, campos, imagens: imagens.get(b.id) ?? [] }]
   })
   const concluidas = montar(cls.concluidas)
   const emAndamento = montar(cls.emAndamento)
